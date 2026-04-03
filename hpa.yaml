@@ -1,0 +1,44 @@
+# ─────────────────────────────────────────────
+#  HorizontalPodAutoscaler
+#
+#  Watches CPU usage across all url-shortener pods.
+#  If average CPU > 50% → adds pods (up to 10).
+#  If average CPU drops → removes pods (down to 2).
+#
+#  REQUIRES: metrics-server to be running.
+#  Enable it with: minikube addons enable metrics-server
+# ─────────────────────────────────────────────
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: url-shortener-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: url-shortener                 # must match the Deployment name exactly
+
+  minReplicas: 2                        # never go below 2 (always have a backup)
+  maxReplicas: 10                       # never go above 10
+
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50        # scale up when avg CPU across pods > 50%
+
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 15   # wait 15s before scaling up again (prevents thrashing)
+      policies:
+        - type: Pods
+          value: 2                      # add at most 2 pods at a time
+          periodSeconds: 30
+    scaleDown:
+      stabilizationWindowSeconds: 60   # wait 60s before scaling down (gives traffic time to drop)
+      policies:
+        - type: Pods
+          value: 1                      # remove at most 1 pod at a time
+          periodSeconds: 30
